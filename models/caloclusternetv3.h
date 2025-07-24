@@ -1,5 +1,5 @@
-#ifndef CALOCLUSTERNETV1_H__
-#define CALOCLUSTERNETV1_H__
+#ifndef CALOCLUSTERNETV3_H__
+#define CALOCLUSTERNETV3_H__
 
 #include <array>
 
