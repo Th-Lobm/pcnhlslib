@@ -15,6 +15,76 @@
 
 using std::array;
 
+template<typename T,
+         int IN_PAR, 
+		 int OUT_PAR, 
+		 int II, 
+		 int F, 
+		 int FORWARD, 
+		 int MULTICAST_FIFO_DEPTH>
+void multicast_and_forward(hls::stream<array<T,F>> in[IN_PAR], 
+	                       hls::stream<array<T,F>,MULTICAST_FIFO_DEPTH> out[OUT_PAR][IN_PAR],
+						   hls::stream<array<T,1>> forwardStream[IN_PAR]) {
+    for(int ii =0; ii < II; ii++){
+        #pragma HLS pipeline II=1 rewind
+        for(int i = 0; i < IN_PAR;i++) {
+            array<T,F> data;
+            in[i] >> data;
+            for(int p = 0; p < OUT_PAR; p++) {
+                out[p][i] << data;
+            }
+			array<T,1> forward;
+			forward[0] = data[FORWARD];
+			forwardStream[i] << forward;
+        }
+    }
+}
+
+template<typename T,
+         int N,
+         int PAR,
+         int II,
+         int F,
+         int BETA_OFFSET>
+void mask_cps(hls::stream<array<T,F>> inputStream[PAR],
+              hls::stream<int> &numStream,
+              hls::stream<ap_uint<N>> &condensationPointsStream,
+              hls::stream<array<T,F>> outputStream[PAR],
+              hls::stream<bool> lastStream[PAR]) {
+    #pragma HLS pipeline II=II
+
+    int num;
+    ap_uint<N> condensationPoints;
+
+    for(int ii = 0; ii < II; ii++) {
+
+        if(ii == 0) {
+            numStream >> num;
+            condensationPointsStream >> condensationPoints;
+        }
+
+        for(int p = 0; p < PAR; p++) {
+            #pragma HLS unroll
+                array<T,F> data;
+                inputStream[p] >> data;
+                if(ii*PAR + p  <  num){
+                    if (condensationPoints.test(ii*PAR + p)){
+                        data[BETA_OFFSET] = -data[BETA_OFFSET];
+                    }
+                    outputStream[p] << data;
+                } else {
+	                array<T,F> zeros = {0};
+					outputStream[p] << zeros;
+				}
+
+                if(ii == II - 1)
+                    lastStream[p] << true;
+                else
+                    lastStream[p] << false;
+            }
+	}
+}
+
 template<
 	typename model_input_t,
     typename dense_relu_t,
@@ -95,15 +165,12 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 					  array<gravnet_exponential_t, static_pow2(LUT_SIZE)>  expLUT) {
 	#pragma HLS inline
 
-	hls::stream<int,II*2> multicastNumStream[3];
-	multicast<int,3>(numStream,multicastNumStream);
-
-	hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>> paddingStream[PAR];
-	hls::stream<array<model_input_t, ENERGY_WIDTH>,II*16> energyInputStream[PAR];
-	padding<model_input_t,PAR,II,MODEL_INPUT_WIDTH,ENERGY_OFFSET>(inputStream,multicastNumStream[0],paddingStream,energyInputStream);
+	hls::stream<int,II*2> multicastNumStream[2];
+	multicast<int,2>(numStream,multicastNumStream);
 
 	hls::stream<array<model_input_t, MODEL_INPUT_WIDTH>,II*16> multicast0Stream[2][PAR];
-	multicast<array<model_input_t, MODEL_INPUT_WIDTH>,PAR,2,II>(paddingStream,multicast0Stream);
+	hls::stream<array<model_input_t, ENERGY_WIDTH>,II*16> energyInputStream[PAR];
+	multicast_and_forward<model_input_t,PAR,2,II,MODEL_INPUT_WIDTH,ENERGY_OFFSET,II*16>(inputStream,multicast0Stream,energyInputStream);
 
 	hls::stream<array<dense_relu_t, DENSE_1_OUTPUT_WIDTH>> dense1Stream[PAR];
 	for (int p = 0; p < PAR; p++) {
@@ -176,7 +243,7 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 						  multicast1Stream[2],
 						  gravnet1Stream,
 						  expLUT,
-						  multicastNumStream[1]);
+						  multicastNumStream[0]);
 
 	hls::stream<array<gravnet_relu_t, DENSE_4_OUTPUT_WIDTH>> dense4Stream[PAR];
 	for (int p = 0; p < PAR; p++) {
@@ -377,7 +444,7 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 	hls::stream<array<model_output_t,BETA_WIDTH>,8> multicast6Stream[2][PAR];
 	multicast<array<model_output_t,BETA_WIDTH>,PAR,2,II>(betaStream,multicast6Stream);
 
-	hls::stream<array<model_output_t,SIGNAL_WIDTH>> signalStream[PAR];
+	hls::stream<array<model_output_t,SIGNAL_WIDTH>,II> signalStream[PAR];
 	for (int p = 0; p < PAR; p++) {
 		#pragma HLS unroll
 		dense_saturate<dense_relu_t,
@@ -425,16 +492,16 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 			       concatStream[p]);
 	}
 
-	filter<model_output_t,
-		   N,
-		   PAR,
-		   II,
-		   MODEL_OUTPUT_WIDTH,
-		   BETA_OFFSET>(concatStream,
-						multicastNumStream[2],
-						condensationPoints,
-						outputStream,
-						lastStream);
+	mask_cps<model_output_t,
+		     N,
+		     PAR,
+		     II,
+		     MODEL_OUTPUT_WIDTH,
+		     BETA_OFFSET>(concatStream,
+			  			  multicastNumStream[1],
+			  			  condensationPoints,
+			  			  outputStream,
+			  			  lastStream);
 }
 
 #endif
