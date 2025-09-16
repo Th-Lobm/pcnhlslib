@@ -129,6 +129,43 @@ auto exp2(TC const &c) -> decltype(c*c) {
 
 template<typename T1,
          typename T2,
+         typename TO,
+         int INPUT_WIDTH_1,
+         int INPUT_WIDTH_2,
+         int II>
+void concat(hls::stream<array<T1, INPUT_WIDTH_1>> &in1Stream,
+            hls::stream<array<T2, INPUT_WIDTH_2>> &in2Stream,
+            hls::stream<array<TO, INPUT_WIDTH_1+INPUT_WIDTH_2>> &outStream) {
+    array<T1, INPUT_WIDTH_1> in1;
+    array<T2, INPUT_WIDTH_2> in2;
+    array<TO, INPUT_WIDTH_1+INPUT_WIDTH_2> out;
+
+    #pragma HLS array_partition variable=in1 complete dim=1
+    #pragma HLS array_partition variable=in2 complete dim=1 
+    #pragma HLS array_partition variable=out complete dim=1
+
+    for (int ii = 0; ii < II; ii++) {
+        #pragma HLS pipeline II=1 style=flp rewind
+
+        in1Stream >> in1;
+        in2Stream >> in2;
+
+        for (int i = 0; i < INPUT_WIDTH_1; i++) {
+            #pragma HLS UNROLL
+            out[i] = static_cast<TO>(in1[i]);
+        }
+
+        for (int i = 0; i < INPUT_WIDTH_2; i++) {
+            #pragma HLS UNROLL
+            out[INPUT_WIDTH_1 + i] =  static_cast<TO>(in2[i]);
+        }
+
+        outStream << out;
+    }
+}
+
+template<typename T1,
+         typename T2,
          typename T3,
          typename TO,
          int INPUT_WIDTH_1,
@@ -150,7 +187,7 @@ void concat(hls::stream<array<T1, INPUT_WIDTH_1>> &in1Stream,
     #pragma HLS array_partition variable=out complete dim=1
 
     for (int ii = 0; ii < II; ii++) {
-        #pragma HLS pipeline II=1 rewind
+        #pragma HLS pipeline II=1 style=flp rewind
 
         in1Stream >> in1;
         in2Stream >> in2;
@@ -203,7 +240,7 @@ void concat(hls::stream<array<T, INPUT_WIDTH_1>> &in1Stream,
     #pragma HLS array_partition variable=out complete dim=1
 
     for (int ii = 0; ii < II; ii++) {
-        #pragma HLS pipeline II=1 rewind
+        #pragma HLS pipeline II=1 style=flp rewind
 
         in1Stream >> in1;
         in2Stream >> in2;

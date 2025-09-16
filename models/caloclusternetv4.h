@@ -112,8 +112,6 @@ template<
 	int DENSE_4_OUTPUT_WIDTH,
 	int DENSE_5_OUTPUT_WIDTH,
 	int DENSE_6_OUTPUT_WIDTH,
-	int DENSE_7_OUTPUT_WIDTH,
-	int DENSE_8_OUTPUT_WIDTH,
 	int DENSE_SCALE_OUTPUT_WIDTH,
 	int MODEL_OUTPUT_WIDTH,
 	int GRAVNET_1_K,
@@ -144,23 +142,19 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 					  gravnet_biases_t dense4Biases[DENSE_4_OUTPUT_WIDTH],
 					  dense_weight_t dense5Weights[DENSE_4_OUTPUT_WIDTH * DENSE_5_OUTPUT_WIDTH],
 					  dense_biases_t dense5Biases[DENSE_5_OUTPUT_WIDTH],
-					  dense_weight_t dense6Weights[DENSE_5_OUTPUT_WIDTH * DENSE_6_OUTPUT_WIDTH],
+					  dense_weight_t dense6Weights[(DENSE_SCALE_OUTPUT_WIDTH+DENSE_5_OUTPUT_WIDTH) * DENSE_6_OUTPUT_WIDTH],
 					  dense_biases_t dense6Biases[DENSE_6_OUTPUT_WIDTH],
-					  dense_biases_t dense7Weights[DENSE_6_OUTPUT_WIDTH * DENSE_7_OUTPUT_WIDTH],
-					  dense_weight_t dense7Biases[DENSE_7_OUTPUT_WIDTH],
-					  dense_weight_t dense8Weights[(MODEL_INPUT_WIDTH+DENSE_5_OUTPUT_WIDTH+DENSE_7_OUTPUT_WIDTH) * DENSE_8_OUTPUT_WIDTH],
-					  dense_biases_t dense8Biases[DENSE_8_OUTPUT_WIDTH],
 					  gravnet_weight_t denseScaleWeights[DENSE_SCALE_OUTPUT_WIDTH * MODEL_INPUT_WIDTH],
 					  gravnet_biases_t denseScaleBiases[DENSE_SCALE_OUTPUT_WIDTH],
-					  gravnet_weight_t tposWeights[DENSE_8_OUTPUT_WIDTH * TPOS_WIDTH],
+					  gravnet_weight_t tposWeights[DENSE_6_OUTPUT_WIDTH * TPOS_WIDTH],
 					  gravnet_biases_t tposBiases[TPOS_WIDTH],
-					  gravnet_weight_t ccordsWeights[DENSE_8_OUTPUT_WIDTH * CCORDS_WIDTH],
+					  gravnet_weight_t ccordsWeights[DENSE_6_OUTPUT_WIDTH * CCORDS_WIDTH],
 					  gravnet_biases_t ccordsBiases[CCORDS_WIDTH],
-					  gravnet_weight_t betaWeights[DENSE_8_OUTPUT_WIDTH * BETA_WIDTH],
+					  gravnet_weight_t betaWeights[DENSE_6_OUTPUT_WIDTH * BETA_WIDTH],
 					  gravnet_biases_t betaBiases[BETA_WIDTH],
-					  gravnet_weight_t energyWeights[DENSE_8_OUTPUT_WIDTH * ENERGY_WIDTH],
+					  gravnet_weight_t energyWeights[DENSE_6_OUTPUT_WIDTH * ENERGY_WIDTH],
 					  gravnet_biases_t energyBiases[ENERGY_WIDTH],
-					  gravnet_weight_t signalWeights[DENSE_8_OUTPUT_WIDTH * SIGNAL_WIDTH],
+					  gravnet_weight_t signalWeights[DENSE_6_OUTPUT_WIDTH * SIGNAL_WIDTH],
 					  gravnet_biases_t signalBiases[SIGNAL_WIDTH],
 					  array<gravnet_exponential_t, static_pow2(LUT_SIZE)>  expLUT) {
 	#pragma HLS inline
@@ -277,41 +271,6 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 		    dense5Biases);
 	}
 
-	hls::stream<array<dense_relu_t, DENSE_5_OUTPUT_WIDTH>,II*8> multicast2Stream[2][PAR];
-	multicast<array<dense_relu_t, DENSE_5_OUTPUT_WIDTH>, PAR, 2, II>(dense5Stream, multicast2Stream);
-
-	hls::stream<array<dense_relu_t, DENSE_6_OUTPUT_WIDTH>> dense6Stream[PAR];
-	for (int p = 0; p < PAR; p++) {
-		#pragma HLS unroll
-		dense_relu_saturate<dense_relu_t,
-		dense_relu_t,
-		dense_weight_t,
-		dense_biases_t,
-		dense_accum_t,
-		DENSE_5_OUTPUT_WIDTH,
-		DENSE_6_OUTPUT_WIDTH,
-		II>(multicast2Stream[0][p],
-			dense6Stream[p],
-		    dense6Weights,
-		    dense6Biases);
-	}
-
-	hls::stream<array<dense_relu_t,DENSE_7_OUTPUT_WIDTH>> dense7Stream[PAR];
-	for (int p = 0; p < PAR; p++) {
-		#pragma HLS unroll
-		dense_relu_saturate<dense_relu_t,
-							dense_relu_t,
-							dense_weight_t,
-							dense_biases_t,
-							dense_accum_t,
-							DENSE_6_OUTPUT_WIDTH,
-							DENSE_7_OUTPUT_WIDTH,
-							II>(dense6Stream[p],
-								dense7Stream[p],
-								dense7Weights,
-								dense7Biases);
-	}
-
 	hls::stream<array<dense_relu_t, DENSE_SCALE_OUTPUT_WIDTH>> denseScaleStream[PAR];
 	for (int p = 0; p < PAR; p++) {
 		#pragma HLS unroll
@@ -328,23 +287,20 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 								denseScaleBiases);
 	}
 
-	hls::stream<array<dense_relu_t,DENSE_SCALE_OUTPUT_WIDTH+DENSE_5_OUTPUT_WIDTH+DENSE_7_OUTPUT_WIDTH>> concat1Stream[PAR];
+	hls::stream<array<dense_relu_t,DENSE_SCALE_OUTPUT_WIDTH+DENSE_5_OUTPUT_WIDTH>> concat1Stream[PAR];
 	for (int p = 0; p < PAR; p++) {
 		#pragma HLS unroll
 		concat<dense_relu_t,
 			   dense_relu_t,
 			   dense_relu_t,
-			   dense_relu_t,
 			   DENSE_SCALE_OUTPUT_WIDTH,
 			   DENSE_5_OUTPUT_WIDTH,
-			   DENSE_7_OUTPUT_WIDTH,
 			   II>(denseScaleStream[p],
-			       multicast2Stream[1][p],
-			   	   dense7Stream[p],
+			       dense5Stream[p],
 			   	   concat1Stream[p]);
 	}
 
-	hls::stream<array<dense_relu_t,DENSE_8_OUTPUT_WIDTH>> dense8Stream[PAR];
+	hls::stream<array<dense_relu_t,DENSE_6_OUTPUT_WIDTH>> dense6Stream[PAR];
 	for (int p = 0; p < PAR; p++) {
 		#pragma HLS unroll
 		dense_relu_saturate<dense_relu_t,
@@ -352,16 +308,16 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 			dense_weight_t,
 			dense_biases_t,
 			dense_accum_t,
-			DENSE_SCALE_OUTPUT_WIDTH+DENSE_5_OUTPUT_WIDTH+DENSE_7_OUTPUT_WIDTH,
-			DENSE_8_OUTPUT_WIDTH,
+			DENSE_SCALE_OUTPUT_WIDTH+DENSE_5_OUTPUT_WIDTH,
+			DENSE_6_OUTPUT_WIDTH,
 			II>(concat1Stream[p],
-				dense8Stream[p],
-				dense8Weights,
-				dense8Biases);
+				dense6Stream[p],
+				dense6Weights,
+				dense6Biases);
 	}
 
-	hls::stream<array<dense_relu_t,DENSE_8_OUTPUT_WIDTH>> multicast4Stream[5][PAR];
-	multicast<array<dense_relu_t,DENSE_8_OUTPUT_WIDTH>,PAR,5,II>(dense8Stream,multicast4Stream);
+	hls::stream<array<dense_relu_t,DENSE_6_OUTPUT_WIDTH>> multicast4Stream[5][PAR];
+	multicast<array<dense_relu_t,DENSE_6_OUTPUT_WIDTH>,PAR,5,II>(dense6Stream,multicast4Stream);
 
 	hls::stream<array<model_output_t,ENERGY_WIDTH>> energyFactorStream[PAR];
 	for (int p = 0; p < PAR; p++) {
@@ -371,7 +327,7 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 							gravnet_weight_t,
 							gravnet_biases_t,
 							gravnet_accum_t,
-							DENSE_8_OUTPUT_WIDTH,
+							DENSE_6_OUTPUT_WIDTH,
 							ENERGY_WIDTH,
 							II>(multicast4Stream[4][p],
 								energyFactorStream[p],
@@ -397,7 +353,7 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 					   gravnet_weight_t,
 					   gravnet_biases_t,
 					   gravnet_accum_t,
-					   DENSE_8_OUTPUT_WIDTH,
+					   DENSE_6_OUTPUT_WIDTH,
 					   TPOS_WIDTH,
 					   II>(multicast4Stream[0][p],
 					   	   tposStream[p],
@@ -417,7 +373,7 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 					   gravnet_weight_t,
 					   gravnet_biases_t,
 					   gravnet_accum_t,
-					   DENSE_8_OUTPUT_WIDTH,
+					   DENSE_6_OUTPUT_WIDTH,
 					   CCORDS_WIDTH,
 					   II>(multicast4Stream[1][p],
 					   	   ccordsStream[p],
@@ -433,7 +389,7 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 					   gravnet_weight_t,
 					   gravnet_biases_t,
 					   gravnet_accum_t,
-					   DENSE_8_OUTPUT_WIDTH,
+					   DENSE_6_OUTPUT_WIDTH,
 					   BETA_WIDTH,
 					   II>(multicast4Stream[2][p],
 					   	   betaStream[p],
@@ -452,7 +408,7 @@ void caloclusternetv4(hls::stream<array<model_input_t,  MODEL_INPUT_WIDTH>>  inp
 					   gravnet_weight_t,
 					   gravnet_biases_t,
 					   gravnet_accum_t,
-					   DENSE_8_OUTPUT_WIDTH,
+					   DENSE_6_OUTPUT_WIDTH,
 					   SIGNAL_WIDTH,
 					   II>(multicast4Stream[3][p],
 					   	   signalStream[p],
