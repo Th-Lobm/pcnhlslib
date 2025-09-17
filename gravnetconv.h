@@ -94,6 +94,54 @@ template<typename input_t,
 		 typename distance_t,
 		 int F_C,
 		 int N,
+		 int PAR,
+		 int II>
+void calculate_distances(array<input_t,F_C> query[N],
+						 array<input_t,F_C> points[N],
+						 hls::stream<array<distance_t,N>> distanceStream[PAR],
+						 hls::stream<array<ap_uint<ceillog2(N)>, N>> identifier_stream[PAR],
+						 hls::stream<int> &numStream) {
+	#pragma HLS ARRAY_PARTITION variable=points dim=0 complete
+	#pragma HLS ARRAY_RESHAPE variable=query dim=1 type=complete
+
+	distance_t accumulate[PAR][N][F_C];
+	#pragma HLS ARRAY_PARTITION variable=accumulate dim=0 complete
+
+	int num = 0;
+
+	for(int ii = 0; ii < II; ii++) {
+		#pragma HLS pipeline II=1 rewind
+		for(int p = 0; p < PAR; p++) {
+			int q = PAR*ii + p;
+
+			if(ii == 0 && p == 0)
+				numStream >> num;
+
+			for(int n = 0; n < N; n++) {
+				for(int f = 0; f < F_C; f++) {
+					auto const last = (f == 0) ? ((distance_t) 0) : accumulate[p][n][f-1];
+					auto const difference = (query[q][f] >= points[n][f]) ? query[q][f] - points[n][f]: points[n][f] - query[q][f];
+					accumulate[p][n][f] = (difference) + last;
+				}
+			}
+
+			array<distance_t,N> distances = init_array<distance_t,N>(-ap_fixed_max<distance_t::width,distance_t::iwidth>());
+			for(int n = 0; n < N; n++) {
+				if(q < num && n < num)
+					distances[n] = (distance_t) -accumulate[p][n][F_C-1];
+			}
+			distanceStream[p] << distances;
+
+			array<ap_uint<ceillog2(N)>, N> identifier = init_range<ap_uint<ceillog2(N)>, N>(0,1);
+			identifier_stream[p] << identifier;
+		}
+	}
+}
+
+template<typename input_t,
+		 typename distance_t,
+		 int F_C,
+		 int N,
 		 int K,
 		 int PAR,
 		 int II>
@@ -391,9 +439,9 @@ void gravnetconv(hls::stream<array<coordinate_t,F_C>>    coordinateStream[PAR],
 
 	store_features<feature_t,F_P,N,K,PAR,II>(featureStream,featureBuffer);
 
-	hls::stream<array<distance_t,K>> unsortedDistances[PAR][N/K];
-	hls::stream<array<ap_uint<ceillog2(N)>, K>> unsortedPayload[PAR][N / K];
-	calculate_distances<coordinate_t,distance_t,F_C,N,K,PAR,II>(query,points,unsortedDistances,unsortedPayload,numStream);
+	hls::stream<array<distance_t,N>> unsortedDistances[PAR];
+	hls::stream<array<ap_uint<ceillog2(N)>, N>> unsortedPayload[PAR];
+	calculate_distances<coordinate_t,distance_t,F_C,N,PAR,II>(query,points,unsortedDistances,unsortedPayload,numStream);
 
 	hls::stream<array<ap_uint<ceillog2(N)>, K>> sortedPayload[PAR];
 	hls::stream<array<distance_t,K>> sortedDistances[PAR];
@@ -477,8 +525,8 @@ void gravnetconv(hls::stream<array<coordinate_t,F_C>>    coordinateStream[PAR],
 	hls::stream<array<distance_t,K>> sortedDistances[PAR];
 
     //FIXME: Yields error when using for loop.
-  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(unsortedDistances[0], unsortedPayload[0],sortedDistances[0],sortedPayload[0]);
-  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(unsortedDistances[1], unsortedPayload[1],sortedDistances[1],sortedPayload[1]);
+  	top_k_bitonic_sort_tree<distance_t,ap_uint<ceillog2(N)>,N,K,II>(unsortedDistances[0], unsortedPayload[0],sortedDistances[0],sortedPayload[0]);
+  	top_k_bitonic_sort_tree<distance_t,ap_uint<ceillog2(N)>,N,K,II>(unsortedDistances[1], unsortedPayload[1],sortedDistances[1],sortedPayload[1]);
 
 	//TODO: Depends on the time for calculating exponential functions
 	hls::stream<array<array<feature_t,F_P>,K>,48> sortedFeatures[PAR];

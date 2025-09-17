@@ -4,11 +4,11 @@ VITIS_HLS_ROOT := /tools/xilinx/Vitis_HLS/2024.2
 
 BUILD_ROOT 	     := build
 BIN_ROOT         := bin
-TEST_ROOT        := $(abspath ./unit_tests)
-TEMPLATE_ROOT    := $(abspath ./templates)
+TEST_ROOT        := $(abspath ./tests)
+TEMPLATE_ROOT    := $(abspath .)
 TEMPLATE_SRCS    := ${wildcard $(TEMPLATE_ROOT)/*.h}
 
-TARGET_SIM    := $(shell find ./unit_tests -mindepth 1 -type d | sed 's|^./unit_tests/||')
+TARGET_SIM    := $(shell find ./tests -mindepth 1 -type d | sed 's|^./tests/||')
 MAIN_OBJ_SIM  := $(foreach target,$(TARGET_SIM),build/$(target)/main.o)
 DUT_OBJ_SIM   := $(foreach target,$(TARGET_SIM),build/$(target)/dut.o)
 
@@ -41,7 +41,6 @@ clean:
 	rm -f ${BIN_ROOT}/*
 	rm -f ${BUILD_ROOT}/*
 
-#Unit Tests
 $(MAIN_OBJ_SIM): ${BUILD_ROOT}/%/main.o: ${TEST_ROOT}/%/main.cpp $(TEMPLATE_SRCS)
 	mkdir -p ${BUILD_ROOT}/$*
 	$(CXX_SIM) -c $< -o ${BUILD_ROOT}/$*/main.o $(CFLAG_SIM)
