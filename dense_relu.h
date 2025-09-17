@@ -28,7 +28,6 @@ void dense_relu(hls::stream<array<input_t,F_IN>> &inputStream,
     #pragma HLS ARRAY_PARTITION variable=acc complete
 
     HLS_FOR(int ii = 0; ii < II; ii++) {
-        #pragma HLS PIPELINE II=1 style=frp
 
         array<input_t,F_IN> input;
         inputStream >> input;

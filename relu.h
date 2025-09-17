@@ -15,7 +15,6 @@ template <typename input_t,
 void relu(hls::stream<array<input_t,F>> &inputStream,
           hls::stream<array<output_t,F>> &outputStream) {
     HLS_FOR(int ii = 0; ii < II; ii++) {
-        #pragma HLS PIPELINE II=1 style=frp
         array<input_t,F> input;
         inputStream >> input; 
         array<output_t,F> result;  
