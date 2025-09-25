@@ -59,4 +59,56 @@ void dense(hls::stream<array<input_t,F_IN>> &inputStream,
     }
 }
 
+template <int IW,
+          int OW,
+          int AW,
+          int WW,
+          int F_IN,
+          int F_OUT,
+          int II>
+void dense(hls::stream<array<ap_int<IW>,F_IN>> &inputStream,
+           hls::stream<array<ap_int<OW>,F_OUT>> &outputStream,
+           const ap_int<WW> weights[F_IN * F_OUT],
+           const ap_int<AW> biases[F_OUT],
+           const int scales[F_OUT]) {
+    #pragma HLS ARRAY_PARTITION variable=biases complete
+    #pragma HLS ARRAY_PARTITION variable=scales complete
+
+    ap_int<IW+WW> mult[F_IN * F_OUT];
+    #pragma HLS ARRAY_PARTITION variable=mult complete
+    ap_int<AW> acc[F_OUT];
+    #pragma HLS ARRAY_PARTITION variable=acc complete
+
+    HLS_FOR(int ii = 0; ii < II; ii++) {
+        array<ap_int<IW>,F_IN> input;
+        inputStream >> input;
+
+        for (int ii = 0; ii < F_IN; ii++) {
+            for (int jj = 0; jj < F_OUT; jj++) {
+                int index = ii * F_OUT + jj;
+                mult[index] = input[ii] * weights[index];
+            }
+        }
+
+        for (int i = 0; i < F_OUT; i++) {
+            acc[i] = biases[i];
+        }
+
+        for (int ii = 0; ii < F_IN; ii++) {
+            for (int jj = 0; jj < F_OUT; jj++) {
+                int index = ii * F_OUT + jj;
+                acc[jj] += mult[index];
+            }
+        }
+
+        array<ap_int<OW>,F_OUT> result;
+
+        for (int i = 0; i < F_OUT; i++) {
+            result[i] = static_cast<ap_int<OW>>(acc[i] >> scales[i]);
+        }
+
+        outputStream << result;
+    }
+}
+
 #endif

@@ -4,6 +4,7 @@
 #include <array>
 #include "hls_math.h"
 #include "hls_stream.h"
+#include "ap_axi_sdata.h"
 
 using std::array;
 
