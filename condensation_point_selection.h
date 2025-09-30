@@ -14,6 +14,26 @@ struct tuple_t {
 	id_t id;
 };
 
+template<typename T,
+		 int F_C,
+		 int N,
+		 int PAR,
+		 int II>
+void build_point_rows(hls::stream<array<T,F_C>> inCoordinateStream[PAR],
+					  array<T,F_C> query[N],
+					  array<T,F_C> points[N]) {
+	for(int ii=0; ii < II; ii++) {
+		#pragma HLS pipeline II=1 style=flp rewind
+		for(int p = 0; p < PAR; p++) {
+			array<T,F_C> inCoordinates;
+			inCoordinateStream[p] >> inCoordinates;
+			points[ii*PAR+p] = inCoordinates;
+			query[ii*PAR+p]  = inCoordinates;
+		}
+	}
+}
+
+
 template<typename input_t,
 		 typename distance_t,
 		 int F_C,
@@ -81,7 +101,7 @@ void condensation_point_isolation_criteria(hls::stream<array<ap_uint<N>,N>>	    
 	array<ap_uint<N>,N> isolations;
 
     for (int i = 0; i < II; i++) {
-        #pragma HLS pipeline II=1 rewind
+        #pragma HLS pipeline II=1 style=flp rewind
         if(i == 0) {
             out = 0;
             isolationStream >> isolations;
@@ -120,7 +140,7 @@ void condensation_point_beta_candidates(hls::stream<array<beta_t,BETA_WIDTH>> in
 	ap_uint<N> flag;
 
 	for (int ii = 0; ii < II; ii++) {
-		#pragma HLS PIPELINE II=1 rewind
+		#pragma HLS PIPELINE II=1 style=flp rewind
 		for (int p = 0; p < PAR; p++) {
 			#pragma HLS UNROLL
             if(ii*PAR+p < N) {

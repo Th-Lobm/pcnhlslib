@@ -21,19 +21,15 @@ template<typename T,
 		 int PAR,
 		 int II>
 void build_point_rows(hls::stream<array<T,F_C>> inCoordinateStream[PAR],
-					array<T,F_C> query[N],
-					array<T,F_C> points[N]) {
-
-	#pragma HLS array_reshape variable=query type=cyclic factor=PAR dim=1
-	#pragma HLS array_reshape variable=points type=cyclic factor=PAR dim=1
-
+					  hls::stream<array<T,F_C>> queryStream[N],
+					  hls::stream<array<T,F_C>> pointStream[N]) {
 	for(int ii=0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 rewind
+		#pragma HLS pipeline II=1 style=flp rewind
 		for(int p = 0; p < PAR; p++) {
 			array<T,F_C> inCoordinates;
 			inCoordinateStream[p] >> inCoordinates;
-			points[ii*PAR+p] = inCoordinates;
-			query[ii*PAR+p]  = inCoordinates;
+			pointStream[ii*PAR+p] << inCoordinates;
+			queryStream[ii*PAR+p] << inCoordinates;
 		}
 	}
 }
@@ -48,7 +44,7 @@ template<typename T,
 static void store_features(hls::stream<array<T,F>> input_stream[PAR],
 						  array<T,F> output_buffer[PAR][N][K]) {
 	for(int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 rewind
+		#pragma HLS pipeline II=1 style=flp rewind
 		for(int p = 0;p < PAR; p++) {
 			#pragma HLS unroll
 			array<T,F> input;
@@ -73,7 +69,7 @@ static void fetchFeatures(array<T,F> input_buffer[PAR][N][K],
 				          hls::stream<array<ap_uint<ceillog2(N)>, K>> identifier_stream[PAR],
 				          hls::stream<array<array<T, F>,K>> output_stream[PAR]) {
 	for(int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 rewind
+		#pragma HLS pipeline II=1 style=flp rewind
 		for(int p = 0; p < PAR; p++) {
 			array<ap_uint<ceillog2(N)>, K> ids;
 			identifier_stream[p] >> ids;
@@ -96,26 +92,31 @@ template<typename input_t,
 		 int N,
 		 int PAR,
 		 int II>
-void calculate_distances(array<input_t,F_C> query[N],
-						 array<input_t,F_C> points[N],
+void calculate_distances(hls::stream<array<input_t,F_C>> queryStream[N],
+						 hls::stream<array<input_t,F_C>> pointStream[N],
 						 hls::stream<array<distance_t,N>> distanceStream[PAR],
-						 hls::stream<array<ap_uint<ceillog2(N)>, N>> identifier_stream[PAR],
-						 hls::stream<int> &numStream) {
+						 hls::stream<array<ap_uint<ceillog2(N)>, N>> identifier_stream[PAR]) {
+	
+	array<input_t,F_C> query[N];
+	array<input_t,F_C> points[N];
 	#pragma HLS ARRAY_PARTITION variable=points dim=0 complete
-	#pragma HLS ARRAY_RESHAPE variable=query dim=1 type=complete
+	#pragma HLS ARRAY_PARTITION variable=query dim=0 complete
 
 	distance_t accumulate[PAR][N][F_C];
 	#pragma HLS ARRAY_PARTITION variable=accumulate dim=0 complete
 
-	int num = 0;
-
 	for(int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 rewind
+		#pragma HLS pipeline II=1 style=flp rewind
+
+		if(ii == 0) {
+			for(int n = 0; n < N; n++) {
+				queryStream[n] >> query[n];
+				pointStream[n] >> points[n];
+			}
+		}
+
 		for(int p = 0; p < PAR; p++) {
 			int q = PAR*ii + p;
-
-			if(ii == 0 && p == 0)
-				numStream >> num;
 
 			for(int n = 0; n < N; n++) {
 				for(int f = 0; f < F_C; f++) {
@@ -125,16 +126,48 @@ void calculate_distances(array<input_t,F_C> query[N],
 				}
 			}
 
-			array<distance_t,N> distances = init_array<distance_t,N>(-ap_fixed_max<distance_t::width,distance_t::iwidth>());
+			array<distance_t,N> distances;
 			for(int n = 0; n < N; n++) {
-				if(q < num && n < num)
-					distances[n] = (distance_t) -accumulate[p][n][F_C-1];
+				distances[n] = static_cast<distance_t>(-accumulate[p][n][F_C-1]);
 			}
 			distanceStream[p] << distances;
 
 			array<ap_uint<ceillog2(N)>, N> identifier = init_range<ap_uint<ceillog2(N)>, N>(0,1);
 			identifier_stream[p] << identifier;
 		}
+	}
+}
+
+template<typename T,
+		 int N,
+		 int PAR,
+		 int II>
+void mask_distances(hls::stream<array<T,N>> inStream[PAR],
+					hls::stream<array<T,N>> outStream[PAR],
+                    hls::stream<int> &numStream) {
+	int num;
+
+	for(int ii = 0; ii < II; ii++) {
+		#pragma HLS pipeline II=1 style=flp rewind
+
+		if(ii == 0)
+			numStream >> num;
+
+		for(int p = 0; p < PAR;p++) {
+			int q = PAR*ii + p;
+
+			array<T,N> in;
+			inStream[p] >> in;
+
+			array<T,N> out;
+
+			for(int n = 0; n < N; n++) {
+				out[n] = (q < num && n < num) ? static_cast<T>(in[n]) : static_cast<T>(-ap_fixed_max<T::width,T::iwidth>());
+			}
+
+			outStream[p] << out;
+		}
+
 	}
 }
 
@@ -145,27 +178,30 @@ template<typename input_t,
 		 int K,
 		 int PAR,
 		 int II>
-void calculate_distances(array<input_t,F_C> query[N],
-						array<input_t,F_C> points[N],
-						hls::stream<array<distance_t,K>> distanceStream[PAR][N / K],
-						hls::stream<array<ap_uint<ceillog2(N)>, K>> identifier_stream[PAR][N / K],
-						hls::stream<int> &numStream) {
+void calculate_distances(hls::stream<array<input_t,F_C>> queryStream[N],
+						 hls::stream<array<input_t,F_C>> pointStream[N],
+						 hls::stream<array<distance_t,K>> distanceStream[PAR][N / K],
+						 hls::stream<array<ap_uint<ceillog2(N)>, K>> identifier_stream[PAR][N / K]) {
+	array<input_t,F_C> query[N];
+	array<input_t,F_C> points[N];
 	#pragma HLS ARRAY_PARTITION variable=points dim=0 complete
-	#pragma HLS ARRAY_RESHAPE variable=query dim=1 type=complete
+	#pragma HLS ARRAY_PARTITION variable=query dim=0 complete
 
 	distance_t accumulate[PAR][N][F_C];
 	#pragma HLS ARRAY_PARTITION variable=accumulate dim=0 complete
 
-	int num = 0;
-
 	for(int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 rewind
+		#pragma HLS pipeline II=1 style=flp rewind
 		for(int p = 0; p < PAR; p++) {
 			int q = PAR*ii + p;
 
-			if(ii == 0 && p == 0)
-				numStream >> num;
-
+			if(ii == 0) {
+				for(int n = 0; n < N; n++) {
+					queryStream[n] >> query[n];
+					pointStream[n] >> points[n];
+				}
+			}
+	
 			for(int n = 0; n < N; n++) {
 				for(int f = 0; f < F_C; f++) {
 					auto const last = (f == 0) ? ((distance_t) 0) : accumulate[p][n][f-1];
@@ -176,12 +212,11 @@ void calculate_distances(array<input_t,F_C> query[N],
 
 			for(int nk = 0; nk < N/K;nk++) {
 
-				array<distance_t,K> distances = init_array<distance_t,K>(-ap_fixed_max<distance_t::width,distance_t::iwidth>());
+				array<distance_t,K> distances;
 
 				for(int k = 0; k < K; k++) {
 					int n = nk*K+k;
-					if(q < num && n < num)
-						distances[k] = (distance_t) -accumulate[p][n][F_C-1];
+					distances[k] = (distance_t) -accumulate[p][n][F_C-1];
 				}
 				distanceStream[p][nk] << distances;
 
@@ -189,6 +224,43 @@ void calculate_distances(array<input_t,F_C> query[N],
 				identifier_stream[p][nk] << identifier;
 			}
 		}
+	}
+}
+
+template<typename T,
+		 int N,
+		 int K,
+		 int PAR,
+		 int II>
+void mask_distances(hls::stream<array<T,K>> inStream[PAR][N / K],
+					hls::stream<array<T,K>> outStream[PAR][N / K],
+                    hls::stream<int> &numStream) {
+	int num;
+
+	for(int ii = 0; ii < II; ii++) {
+		#pragma HLS pipeline II=1 style=flp rewind
+
+		if(ii == 0)
+			numStream >> num;
+
+		for(int p = 0; p < PAR;p++) {
+			int q = PAR*ii + p;
+
+			for(int nk = 0; nk < N/K;nk++) {
+
+				array<T,K> in;
+				inStream[p][nk] >> in;
+
+				array<T,K> out;
+
+				for(int k = 0; k < K; k++) {
+					int n = nk*K+k;
+					out[k] = (q < num && n < num) ? static_cast<T>(in[k]) : static_cast<T>(-ap_fixed_max<T::width,T::iwidth>());
+				}
+				out[p][nk] << out;
+			}
+		}
+
 	}
 }
 
@@ -209,7 +281,7 @@ void exponential(hls::stream<array<input_t,K>>    &distanceIn,
 	#pragma HLS array_partition variable=expLUT type=complete dim=1
 
 	for(int ii = 0; ii < II;ii++) {
-			#pragma HLS pipeline II=1 rewind
+			#pragma HLS pipeline II=1 style=flp rewind
 			distanceIn >> tempIn;
 			for(int i = 0; i < K-1; i++) {
 				input_t inverted = -tempIn[i+1];
@@ -240,7 +312,7 @@ void exponential(hls::stream<array<input_t,K>>    &distanceIn,
 	#pragma HLS array_partition variable=tempOut type=complete dim=1
 
 	for(int ii = 0; ii < II;ii++) {
-			#pragma HLS pipeline II=1 rewind
+			#pragma HLS pipeline II=1 style=flp rewind
 			distanceIn >> tempIn;
 			for(int i = 0; i < K-1; i++) {
 				tempOut[i] = static_cast<output_t>(hls::exp(static_cast<float>(-tempIn[i+1])));
@@ -269,7 +341,7 @@ void drop_and_multiply(hls::stream<array<array<feature_t,F_P>,K>> &featureStream
 	#pragma HLS array_partition variable=output type=complete dim=1
 
 	for(int ii = 0; ii < II;ii++) {
-		#pragma HLS pipeline II=1 rewind
+		#pragma HLS pipeline II=1 style=flp rewind
 		featureStream >> features;
 		distancesStream >> distances;
 
@@ -301,7 +373,7 @@ void aggregate(hls::stream<array<data_t,(K-1)*F_P>> &inputStream,
 	#pragma HLS array_partition variable=maxArray type=complete dim=1
 
 	for(int ii = 0; ii < II;ii++) {
-		#pragma HLS pipeline II=1 rewind
+		#pragma HLS pipeline II=1 style=flp rewind
 
 		array<data_t,F_P> avgArray;
 		#pragma HLS array_partition variable=avgArray type=complete dim=1
@@ -353,7 +425,7 @@ void combine(hls::stream<array<input_t,F_IN>> 	    &inputFeatureStream,
 	#pragma HLS array_partition variable=output type=complete dim=1
 
 	for(int ii=0; ii < II; ii++){
-		#pragma HLS pipeline II=1 rewind
+		#pragma HLS pipeline II=1 style=flp rewind
 
 		inputFeatureStream >> features;
 		inputMaxStream >> maxArray;
@@ -388,7 +460,7 @@ void merge(hls::stream<array<T,WIDTH>> &aInputStream,
 	#pragma HLS array_partition variable=output complete dim=1
 
 	for (int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 rewind
+		#pragma HLS pipeline II=1 style=flp rewind
 
 		aInputStream >> aInput;
 		for (int i = 0; i < WIDTH; i++) {
@@ -427,9 +499,9 @@ void gravnetconv(hls::stream<array<coordinate_t,F_C>>    coordinateStream[PAR],
 				 hls::stream<int>                        &numStream) {
 	#pragma HLS inline
 
-	array<coordinate_t,F_C> points[N];
-	array<coordinate_t,F_C> query[N];
-	build_point_rows<coordinate_t,F_C,N,PAR,II>(coordinateStream,query,points);
+	hls::stream<array<coordinate_t,F_C>> pointStream[N];
+	hls::stream<array<coordinate_t,F_C>> queryStream[N];
+	build_point_rows<coordinate_t,F_C,N,PAR,II>(coordinateStream,queryStream,pointStream);
 
 	array<feature_t,F_P> featureBuffer[PAR][N][K];
     #pragma HLS ARRAY_PARTITION variable=featureBuffer type=complete dim=1
@@ -440,15 +512,18 @@ void gravnetconv(hls::stream<array<coordinate_t,F_C>>    coordinateStream[PAR],
 	store_features<feature_t,F_P,N,K,PAR,II>(featureStream,featureBuffer);
 
 	hls::stream<array<distance_t,N>> unsortedDistances[PAR];
-	hls::stream<array<ap_uint<ceillog2(N)>, N>> unsortedPayload[PAR];
-	calculate_distances<coordinate_t,distance_t,F_C,N,PAR,II>(query,points,unsortedDistances,unsortedPayload,numStream);
+	hls::stream<array<ap_uint<ceillog2(N)>, N>,8> unsortedPayload[PAR];
+	calculate_distances<coordinate_t,distance_t,F_C,N,PAR,II>(queryStream,pointStream,unsortedDistances,unsortedPayload);
+
+	hls::stream<array<distance_t,N>> maskedDistances[PAR];
+	mask_distances<distance_t,N,PAR,II>(unsortedDistances,maskedDistances,numStream);
 
 	hls::stream<array<ap_uint<ceillog2(N)>, K>> sortedPayload[PAR];
 	hls::stream<array<distance_t,K>> sortedDistances[PAR];
 
     //FIXME: Yields error when using for loop.
-  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(unsortedDistances[0], unsortedPayload[0],sortedDistances[0],sortedPayload[0]);
-  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(unsortedDistances[1], unsortedPayload[1],sortedDistances[1],sortedPayload[1]);
+  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistances[0], unsortedPayload[0],sortedDistances[0],sortedPayload[0]);
+  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistances[1], unsortedPayload[1],sortedDistances[1],sortedPayload[1]);
 
 	//TODO: Depends on the time for calculating exponential functions
 	hls::stream<array<array<feature_t,F_P>,K>,16> sortedFeatures[PAR];
@@ -518,15 +593,18 @@ void gravnetconv(hls::stream<array<coordinate_t,F_C>>    coordinateStream[PAR],
 	store_features<feature_t,F_P,N,K,PAR,II>(featureStream,featureBuffer);
 
 	hls::stream<array<distance_t,K>> unsortedDistances[PAR][N/K];
-	hls::stream<array<ap_uint<ceillog2(N)>, K>> unsortedPayload[PAR][N / K];
+	hls::stream<array<ap_uint<ceillog2(N)>, K>,8> unsortedPayload[PAR][N / K];
 	calculate_distances<coordinate_t,distance_t,F_C,N,K,PAR,II>(query,points,unsortedDistances,unsortedPayload,numStream);
+
+	hls::stream<array<distance_t,N>> maskedDistances[PAR][N / K];
+	mask_distances<distance_t,N,K,PAR,II>(unsortedDistances,maskedDistances,numStream);
 
 	hls::stream<array<ap_uint<ceillog2(N)>, K>> sortedPayload[PAR];
 	hls::stream<array<distance_t,K>> sortedDistances[PAR];
 
     //FIXME: Yields error when using for loop.
-  	top_k_bitonic_sort_tree<distance_t,ap_uint<ceillog2(N)>,N,K,II>(unsortedDistances[0], unsortedPayload[0],sortedDistances[0],sortedPayload[0]);
-  	top_k_bitonic_sort_tree<distance_t,ap_uint<ceillog2(N)>,N,K,II>(unsortedDistances[1], unsortedPayload[1],sortedDistances[1],sortedPayload[1]);
+  	top_k_bitonic_sort_tree<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistances[0], unsortedPayload[0],sortedDistances[0],sortedPayload[0]);
+  	top_k_bitonic_sort_tree<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistances[1], unsortedPayload[1],sortedDistances[1],sortedPayload[1]);
 
 	//TODO: Depends on the time for calculating exponential functions
 	hls::stream<array<array<feature_t,F_P>,K>,48> sortedFeatures[PAR];

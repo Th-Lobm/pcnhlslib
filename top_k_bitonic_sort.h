@@ -2,6 +2,7 @@
 #define __TOP_K_BITONIC_SORT_H__
 
 #include "util.h"
+#include "macro.h"
 #include "hls_stream.h"
 #include "top_k_bitonic_merger.h"
 #include "bitonic_sort.h"
@@ -77,9 +78,7 @@ void top_k_bitonic_sort(hls::stream<array<D, N>> &keysInStream,
                         hls::stream<array<D, K>> &keysOutStream,
                         hls::stream<array<P, K>> &valuesOutStream)
 {
-    for(int ii = 0; ii < II; ii++) {
-        #pragma HLS pipeline II=1 rewind
-
+    HLS_FOR(int ii = 0; ii < II; ii++) {
         array<D, N> keys;
         array<P, N> values;
         array<D, K> topKeys;
