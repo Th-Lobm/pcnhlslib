@@ -196,6 +196,33 @@ template<class T,
          int F,
          int II>
 void pack(hls::stream<array<T,F>> &inputStream,
+          hls::stream<ap_axiu<T::width*F,0,0,0>> &outputStream,
+          hls::stream<bool> &flagStream) {
+    const int bytes = (T::width*F + 7)/8;
+    for(int ii = 0; ii < II; ii++) {
+        #pragma HLS pipeline II=1 rewind style=flp
+        bool flag;
+        flagStream >> flag;
+        array<T,F> input;
+        inputStream >> input;
+        ap_axiu<T::width*F,0,0,0> output;
+        for(int f = 0; f < F; f++) {
+            output.data.range((f+1)*T::width-1, f*T::width) = input[f].range(T::width-1,0);
+        }
+        output.keep = (flag) ? static_cast<ap_uint<bytes>>( (1 << bytes) - 1) : static_cast<ap_uint<bytes>>(0);
+        if(ii == II - 1)
+            output.last = 1;
+        else
+            output.last = 0;
+        outputStream << output;
+    }
+}
+
+
+template<class T,
+         int F,
+         int II>
+void pack(hls::stream<array<T,F>> &inputStream,
           hls::stream<ap_axiu<T::width*F,0,0,0>> &outputStream) {
     for(int ii = 0; ii < II; ii++) {
         #pragma HLS pipeline II=1 rewind style=flp
@@ -227,6 +254,28 @@ void unpack(hls::stream<ap_axiu<T::width*F,0,0,0>> &inputStream,
             output[f].range(T::width-1,0) = input.data.range((f+1)*T::width-1, f*T::width);
         }
         outputStream << output;
+    }
+}
+
+template<class T,
+         int F,
+         int II>
+void unpack(hls::stream<ap_axiu<T::width*F,0,0,0>> &inputStream,
+            hls::stream<array<T,F>> &outputStream,
+            hls::stream<bool> &flagStream) {
+    for(int ii = 0; ii < II; ii++) {
+        #pragma HLS pipeline II=1 rewind style=flp
+        ap_axiu<T::width*F,0,0,0> input;
+        inputStream >> input;
+
+        array<T,F> output;
+        for(int f = 0; f < F; f++) {
+            output[f].range(T::width-1,0) = input.data.range((f+1)*T::width-1, f*T::width);
+        }
+        outputStream << output;
+
+        bool flag = (input.keep > 0);
+        flagStream << flag;
     }
 }
 
