@@ -159,12 +159,12 @@ void mask_distances(hls::stream<array<T,N>> inStream[PAR],
 			array<T,N> in;
 			inStream[p] >> in;
 
-			array<T,N> out;
+			array<T,N> out = init_array<T,N>(-ap_fixed_max<T::width,T::iwidth>());;
 
 			for(int n = 0; n < N; n++) {
-				out[n] = (q < num && n < num) ? static_cast<T>(in[n]) : static_cast<T>(-ap_fixed_max<T::width,T::iwidth>());
+				if(q < num && n < num) 
+					out[n] = in[n];
 			}
-
 			outStream[p] << out;
 		}
 
@@ -251,11 +251,12 @@ void mask_distances(hls::stream<array<T,K>> inStream[PAR][N / K],
 				array<T,K> in;
 				inStream[p][nk] >> in;
 
-				array<T,K> out;
+				array<T,K> out = init_array<T,K>(-ap_fixed_max<T::width,T::iwidth>());;
 
 				for(int k = 0; k < K; k++) {
 					int n = nk*K+k;
-					out[k] = (q < num && n < num) ? static_cast<T>(in[k]) : static_cast<T>(-ap_fixed_max<T::width,T::iwidth>());
+					if(q < num && n < num)
+						out[k] = in[k];
 				}
 				outStream[p][nk] << out;
 			}
