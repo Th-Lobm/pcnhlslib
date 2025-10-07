@@ -535,15 +535,25 @@ void gravnetconv(hls::stream<array<coordinate_t,F_C>>    coordinateStream[PAR],
 	hls::stream<array<ap_uint<ceillog2(N)>, N>,8> unsortedPayload[PAR];
 	calculate_distances<coordinate_t,distance_t,F_C,N,PAR,II>(queryStream,pointStream,unsortedDistances,unsortedPayload);
 
+	hls::stream<array<distance_t,N>> unsortedDistancesMonitor[PAR];
+	monitor<distance_t,N,PAR,II>(unsortedDistances,
+		                         unsortedDistancesMonitor,
+		                         (std::string(monitor_dir) + "/unsorted_distances").c_str());
+
 	hls::stream<array<distance_t,N>> maskedDistances[PAR];
-	mask_distances<distance_t,N,PAR,II>(unsortedDistances,maskedDistances,numStream);
+	mask_distances<distance_t,N,PAR,II>(unsortedDistancesMonitor,maskedDistances,numStream);
+
+	hls::stream<array<distance_t,N>> maskedDistancesMonitor[PAR];
+	monitor<distance_t,N,PAR,II>(maskedDistances,
+		                         maskedDistancesMonitor,
+		                         (std::string(monitor_dir) + "/masked_distances").c_str());
 
 	hls::stream<array<ap_uint<ceillog2(N)>, K>> sortedPayload[PAR];
 	hls::stream<array<distance_t,K>> sortedDistances[PAR];
 
     //FIXME: Yields error when using for loop.
-  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistances[0], unsortedPayload[0],sortedDistances[0],sortedPayload[0]);
-  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistances[1], unsortedPayload[1],sortedDistances[1],sortedPayload[1]);
+  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistancesMonitor[0], unsortedPayload[0],sortedDistances[0],sortedPayload[0]);
+  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistancesMonitor[1], unsortedPayload[1],sortedDistances[1],sortedPayload[1]);
 
 	hls::stream<array<distance_t,K>> sortedDistancesMonitor[PAR];
 	monitor<distance_t,K,PAR,II>(sortedDistances,
