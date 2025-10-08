@@ -159,12 +159,12 @@ void mask_distances(hls::stream<array<T,N>> inStream[PAR],
 			array<T,N> in;
 			inStream[p] >> in;
 
-			array<T,N> out = init_array<T,N>(-ap_fixed_max<T::width,T::iwidth>());;
+			array<T,N> out;
 
 			for(int n = 0; n < N; n++) {
-				if(q < num && n < num) 
-					out[n] = in[n];
+				out[n] = (q < num && n < num) ? static_cast<T>(in[n]) : static_cast<T>(-ap_fixed_max<T::width,T::iwidth>());
 			}
+
 			outStream[p] << out;
 		}
 
@@ -251,12 +251,11 @@ void mask_distances(hls::stream<array<T,K>> inStream[PAR][N / K],
 				array<T,K> in;
 				inStream[p][nk] >> in;
 
-				array<T,K> out = init_array<T,K>(-ap_fixed_max<T::width,T::iwidth>());;
+				array<T,K> out;
 
 				for(int k = 0; k < K; k++) {
 					int n = nk*K+k;
-					if(q < num && n < num)
-						out[k] = in[k];
+					out[k] = (q < num && n < num) ? static_cast<T>(in[k]) : static_cast<T>(-ap_fixed_max<T::width,T::iwidth>());
 				}
 				outStream[p][nk] << out;
 			}
@@ -294,6 +293,9 @@ void exponential(hls::stream<array<input_t,K>>    &distanceIn,
 				else
 					index = inverted.range(input_t::width - input_t::iwidth,input_t::width - input_t::iwidth - LUT_SIZE);
 				tempOut[i] = expLUT[index];
+				
+				// Non-LUT version for debugging
+				// tempOut[i] = static_cast<output_t>(hls::exp(10*static_cast<float>(tempIn[i+1])));
 		}
 
 		distanceExp << tempOut;
@@ -365,16 +367,17 @@ void aggregate(hls::stream<array<data_t,(K-1)*F_P>> &inputStream,
 			   hls::stream<array<data_t,F_P>> &maxStream,
 			   hls::stream<array<data_t,F_P>> &avgStream){
 
-	const accum_t inverse = static_cast<accum_t>(1.0 / static_cast<float>(K-1));
+	const data_t inverse = static_cast<data_t>(static_cast<float>(1.0) / static_cast<float>(K-1));
 
 	array<data_t,(K-1)*F_P> input;
 	#pragma HLS array_partition variable=input type=complete dim=1
 
-	array<data_t,F_P> maxArray;
-	#pragma HLS array_partition variable=maxArray type=complete dim=1
 
 	for(int ii = 0; ii < II;ii++) {
 		#pragma HLS pipeline II=1 style=flp rewind
+
+		array<data_t,F_P> maxArray;
+		#pragma HLS array_partition variable=maxArray type=complete dim=1
 
 		array<data_t,F_P> avgArray;
 		#pragma HLS array_partition variable=avgArray type=complete dim=1
@@ -497,12 +500,29 @@ void gravnetconv(hls::stream<array<coordinate_t,F_C>>    coordinateStream[PAR],
 				 hls::stream<array<input_t,F_IN>>        inputStream[PAR],
                  hls::stream<array<output_t,F_IN+2*F_P>> outputStream[PAR],
 				 array<exponential_t, static_pow2(LUT_SIZE)>  expLUT,
-				 hls::stream<int>                        &numStream) {
+				 hls::stream<int>                        &numStream,
+				 const char*                             monitor_dir) {
 	#pragma HLS inline
+
+	hls::stream<array<coordinate_t,F_C>> coordinateMonitorStream[PAR];
+	monitor<coordinate_t,F_C,PAR,II>(coordinateStream, 
+									 coordinateMonitorStream,
+									 (std::string(monitor_dir) + "/gravnetconv_coordinate_in").c_str());
+
+	hls::stream<array<feature_t,F_P>> featureMonitorStream[PAR];
+	monitor<feature_t,F_P,PAR,II>(featureStream,
+		                          featureMonitorStream,
+		                          (std::string(monitor_dir) + "/gravnetconv_feature_in").c_str());
+
+	hls::stream<array<input_t,F_IN>> inputMonitorStream[PAR];
+	monitor<input_t,F_IN,PAR,II>(inputStream,
+		                         inputMonitorStream,
+		                         (std::string(monitor_dir) + "/gravnetconv_input_in").c_str());
+
 
 	hls::stream<array<coordinate_t,F_C>> pointStream[N];
 	hls::stream<array<coordinate_t,F_C>> queryStream[N];
-	build_point_rows<coordinate_t,F_C,N,PAR,II>(coordinateStream,queryStream,pointStream);
+	build_point_rows<coordinate_t,F_C,N,PAR,II>(coordinateMonitorStream,queryStream,pointStream);
 
 	array<feature_t,F_P> featureBuffer[PAR][N][K];
     #pragma HLS ARRAY_PARTITION variable=featureBuffer type=complete dim=1
@@ -510,51 +530,88 @@ void gravnetconv(hls::stream<array<coordinate_t,F_C>>    coordinateStream[PAR],
     #pragma HLS ARRAY_PARTITION variable=featureBuffer type=complete dim=3
 	#pragma HLS stream variable=featureBuffer type=pipo depth=6
 
-	store_features<feature_t,F_P,N,K,PAR,II>(featureStream,featureBuffer);
+	store_features<feature_t,F_P,N,K,PAR,II>(featureMonitorStream,featureBuffer);
 
 	hls::stream<array<distance_t,N>> unsortedDistances[PAR];
 	hls::stream<array<ap_uint<ceillog2(N)>, N>,8> unsortedPayload[PAR];
 	calculate_distances<coordinate_t,distance_t,F_C,N,PAR,II>(queryStream,pointStream,unsortedDistances,unsortedPayload);
 
+	hls::stream<array<distance_t,N>> unsortedDistancesMonitor[PAR];
+	monitor<distance_t,N,PAR,II>(unsortedDistances,
+		                         unsortedDistancesMonitor,
+		                         (std::string(monitor_dir) + "/unsorted_distances").c_str());
+
 	hls::stream<array<distance_t,N>> maskedDistances[PAR];
-	mask_distances<distance_t,N,PAR,II>(unsortedDistances,maskedDistances,numStream);
+	mask_distances<distance_t,N,PAR,II>(unsortedDistancesMonitor,maskedDistances,numStream);
+
+	hls::stream<array<distance_t,N>> maskedDistancesMonitor[PAR];
+	monitor<distance_t,N,PAR,II>(maskedDistances,
+		                         maskedDistancesMonitor,
+		                         (std::string(monitor_dir) + "/masked_distances").c_str());
 
 	hls::stream<array<ap_uint<ceillog2(N)>, K>> sortedPayload[PAR];
 	hls::stream<array<distance_t,K>> sortedDistances[PAR];
 
     //FIXME: Yields error when using for loop.
-  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistances[0], unsortedPayload[0],sortedDistances[0],sortedPayload[0]);
-  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistances[1], unsortedPayload[1],sortedDistances[1],sortedPayload[1]);
+  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistancesMonitor[0], unsortedPayload[0],sortedDistances[0],sortedPayload[0]);
+  	top_k_bitonic_sort<distance_t,ap_uint<ceillog2(N)>,N,K,II>(maskedDistancesMonitor[1], unsortedPayload[1],sortedDistances[1],sortedPayload[1]);
+
+	hls::stream<array<distance_t,K>> sortedDistancesMonitor[PAR];
+	monitor<distance_t,K,PAR,II>(sortedDistances,
+		                         sortedDistancesMonitor,
+		                         (std::string(monitor_dir) + "/sorted_distances").c_str());
+
+	hls::stream<array<ap_uint<ceillog2(N)>, K>> sortedPayloadMonitor[PAR];
+	monitor<ap_uint<ceillog2(N)>,K,PAR,II>(sortedPayload,
+		                                 sortedPayloadMonitor,
+		                                 (std::string(monitor_dir) + "/sorted_payload").c_str());
 
 	//TODO: Depends on the time for calculating exponential functions
 	hls::stream<array<array<feature_t,F_P>,K>,16> sortedFeatures[PAR];
-	fetchFeatures<feature_t,F_P,N,K,PAR,II>(featureBuffer,sortedPayload,sortedFeatures);
+	fetchFeatures<feature_t,F_P,N,K,PAR,II>(featureBuffer,sortedPayloadMonitor,sortedFeatures);
 
 	hls::stream<array<exponential_t,K-1>> weightedDistances[PAR];
 
 	for(int p = 0; p < PAR; p++) {    
 		#pragma HLS unroll
-		exponential<distance_t,exponential_t,K,II,LUT_SIZE>(sortedDistances[p], weightedDistances[p], expLUT);
+		exponential<distance_t,exponential_t,K,II,LUT_SIZE>(sortedDistancesMonitor[p], weightedDistances[p], expLUT);
 	}
+	hls::stream<array<exponential_t,K-1>> weightedDistancesMonitor[PAR];
+	monitor<exponential_t,K-1,PAR,II>(weightedDistances,
+		                            weightedDistancesMonitor,
+		                            (std::string(monitor_dir) + "/weighted_distances").c_str());
 
 	hls::stream<array<output_t,(K-1)*F_P>> messages[PAR];
 
 	for(int p = 0; p < PAR; p++) {    
 		#pragma HLS unroll
-		drop_and_multiply<feature_t,exponential_t,output_t,K,F_P,II>(sortedFeatures[p], weightedDistances[p], messages[p]);
+		drop_and_multiply<feature_t,exponential_t,output_t,K,F_P,II>(sortedFeatures[p], weightedDistancesMonitor[p], messages[p]);
 	}
+	hls::stream<array<output_t,(K-1)*F_P>> messagesMonitor[PAR];
+	monitor<output_t,(K-1)*F_P,PAR,II>(messages,
+		                             messagesMonitor,
+		                             (std::string(monitor_dir) + "/messages").c_str());
 
 	 hls::stream<array<output_t,F_P>> avgStream[PAR];
 	 hls::stream<array<output_t,F_P>> maxStream[PAR];
 
 	for(int p = 0; p < PAR; p++) {    
 		#pragma HLS unroll
-		aggregate<output_t,accum_t,K,F_P,II>(messages[p], maxStream[p],avgStream[p]);
+		aggregate<output_t,accum_t,K,F_P,II>(messagesMonitor[p], maxStream[p],avgStream[p]);
 	}
+
+	hls::stream<array<output_t,F_P>> maxStreamMonitor[PAR];
+	monitor<output_t,F_P,PAR,II>(maxStream,
+		                        maxStreamMonitor,
+		                        (std::string(monitor_dir) + "/max_features").c_str());
+	hls::stream<array<output_t,F_P>> avgStreamMonitor[PAR];
+	monitor<output_t,F_P,PAR,II>(avgStream,
+		                        avgStreamMonitor,
+		                        (std::string(monitor_dir) + "/average_features").c_str());
 
 	for(int p = 0; p < PAR; p++) {    
 		#pragma HLS unroll
-		combine<input_t,output_t,F_P,II,F_IN>(inputStream[p], avgStream[p], maxStream[p], outputStream[p]);
+		combine<input_t,output_t,F_P,II,F_IN>(inputMonitorStream[p], avgStreamMonitor[p], maxStreamMonitor[p], outputStream[p]);
 	}
 
 }

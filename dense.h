@@ -52,8 +52,13 @@ void dense(hls::stream<array<input_t,F_IN>> &inputStream,
         array<output_t,F_OUT> result;
 
         for (int i = 0; i < F_OUT; i++) {
-            result[i] = static_cast<output_t>(acc[i]);
-        }
+            if(acc[i] >= static_cast<accum_t>(ap_fixed_max<output_t::width,output_t::iwidth>()))
+                result[i] = static_cast<output_t>(ap_fixed_max<output_t::width,output_t::iwidth>());
+            else if(acc[i] <= static_cast<accum_t>(-ap_fixed_max<output_t::width,output_t::iwidth>()))
+                result[i] = static_cast<output_t>(-ap_fixed_max<output_t::width,output_t::iwidth>());
+            else        
+                result[i] = static_cast<output_t>(acc[i]);
+            }
 
         outputStream << result;
     }
