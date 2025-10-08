@@ -284,18 +284,18 @@ void exponential(hls::stream<array<input_t,K>>    &distanceIn,
 			#pragma HLS pipeline II=1 style=flp rewind
 			distanceIn >> tempIn;
 			for(int i = 0; i < K-1; i++) {
-				// input_t inverted = -tempIn[i+1];
-				// ap_uint<LUT_SIZE> index;
-				// if (inverted >= static_cast<input_t>(0.5))
-				// 	index = static_pow2(LUT_SIZE) - 1;
-				// else if(inverted <= static_cast<input_t>(0))
-				// 	index = 0;
-				// else
-				// 	index = inverted.range(input_t::width - input_t::iwidth,input_t::width - input_t::iwidth - LUT_SIZE);
-				// tempOut[i] = expLUT[index];
+				input_t inverted = -tempIn[i+1];
+				ap_uint<LUT_SIZE> index;
+				if (inverted >= static_cast<input_t>(0.5))
+					index = static_pow2(LUT_SIZE) - 1;
+				else if(inverted <= static_cast<input_t>(0))
+					index = 0;
+				else
+					index = inverted.range(input_t::width - input_t::iwidth,input_t::width - input_t::iwidth - LUT_SIZE);
+				tempOut[i] = expLUT[index];
 				
 				// Non-LUT version for debugging
-				tempOut[i] = static_cast<output_t>(hls::exp(10*static_cast<float>(tempIn[i+1])));
+				// tempOut[i] = static_cast<output_t>(hls::exp(10*static_cast<float>(tempIn[i+1])));
 		}
 
 		distanceExp << tempOut;
@@ -367,16 +367,17 @@ void aggregate(hls::stream<array<data_t,(K-1)*F_P>> &inputStream,
 			   hls::stream<array<data_t,F_P>> &maxStream,
 			   hls::stream<array<data_t,F_P>> &avgStream){
 
-	const accum_t inverse = static_cast<accum_t>(1.0 / static_cast<float>(K-1));
+	const data_t inverse = static_cast<data_t>(static_cast<float>(1.0) / static_cast<float>(K-1));
 
 	array<data_t,(K-1)*F_P> input;
 	#pragma HLS array_partition variable=input type=complete dim=1
 
-	array<data_t,F_P> maxArray;
-	#pragma HLS array_partition variable=maxArray type=complete dim=1
 
 	for(int ii = 0; ii < II;ii++) {
 		#pragma HLS pipeline II=1 style=flp rewind
+
+		array<data_t,F_P> maxArray;
+		#pragma HLS array_partition variable=maxArray type=complete dim=1
 
 		array<data_t,F_P> avgArray;
 		#pragma HLS array_partition variable=avgArray type=complete dim=1
