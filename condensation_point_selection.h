@@ -103,7 +103,7 @@ void condensation_point_isolation_criteria(hls::stream<array<ap_uint<N>,N>>	    
     for (int i = 0; i < II; i++) {
         #pragma HLS pipeline II=1 style=flp rewind
         if(i == 0) {
-            out = 0;
+            out.range(N-1,0) = 0;
             isolationStream >> isolations;
             array<id_t, N> buf;
             sortedIdentifierStream >> buf;
@@ -137,7 +137,7 @@ void condensation_point_beta_candidates(hls::stream<array<beta_t,BETA_WIDTH>> in
     #pragma HLS stable variable=betaThreshold
 	array<beta_t, N> beta_buffer;
 	array<id_t, N> id_buffer;
-	ap_uint<N> flag;
+	ap_uint<N> flag = 0;
 
 	for (int ii = 0; ii < II; ii++) {
 		#pragma HLS PIPELINE II=1 style=flp rewind
