@@ -9,7 +9,7 @@ void stack(hls::stream<array<T, W>> inputStream[PAR],
            hls::stream<array<T, W*II*PAR>> &outputStream) {
     array<T, W*II*PAR> output;
     for(int ii = 0; ii < II; ii++) {
-        #pragma HLS pipeline II=1 style=flp rewind
+        #pragma HLS pipeline II=1 rewind
         for(int p = 0; p < PAR; p++) {
             array<T, W> input;
             inputStream[p] >> input;

@@ -24,7 +24,7 @@ void build_point_rows(hls::stream<array<T,F_C>> inCoordinateStream[PAR],
 					  hls::stream<array<T,F_C>> queryStream[N],
 					  hls::stream<array<T,F_C>> pointStream[N]) {
 	for(int ii=0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1  rewind
 		for(int p = 0; p < PAR; p++) {
 			array<T,F_C> inCoordinates;
 			inCoordinateStream[p] >> inCoordinates;
@@ -44,7 +44,7 @@ template<typename T,
 static void store_features(hls::stream<array<T,F>> input_stream[PAR],
 						  array<T,F> output_buffer[PAR][N][K]) {
 	for(int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1  rewind
 		for(int p = 0;p < PAR; p++) {
 			#pragma HLS unroll
 			array<T,F> input;
@@ -69,7 +69,7 @@ static void fetchFeatures(array<T,F> input_buffer[PAR][N][K],
 				          hls::stream<array<ap_uint<ceillog2(N)>, K>> identifier_stream[PAR],
 				          hls::stream<array<array<T, F>,K>> output_stream[PAR]) {
 	for(int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1  rewind
 		for(int p = 0; p < PAR; p++) {
 			array<ap_uint<ceillog2(N)>, K> ids;
 			identifier_stream[p] >> ids;
@@ -106,7 +106,7 @@ void calculate_distances(hls::stream<array<input_t,F_C>> queryStream[N],
 	#pragma HLS ARRAY_PARTITION variable=accumulate dim=0 complete
 
 	for(int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1  rewind
 
 		if(ii == 0) {
 			for(int n = 0; n < N; n++) {
@@ -148,7 +148,7 @@ void mask_distances(hls::stream<array<T,N>> inStream[PAR],
 	int num;
 
 	for(int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1  rewind
 
 		if(ii == 0)
 			numStream >> num;
@@ -191,7 +191,7 @@ void calculate_distances(hls::stream<array<input_t,F_C>> queryStream[N],
 	#pragma HLS ARRAY_PARTITION variable=accumulate dim=0 complete
 
 	for(int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1  rewind
 		for(int p = 0; p < PAR; p++) {
 			int q = PAR*ii + p;
 
@@ -238,7 +238,7 @@ void mask_distances(hls::stream<array<T,K>> inStream[PAR][N / K],
 	int num;
 
 	for(int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1  rewind
 
 		if(ii == 0)
 			numStream >> num;
@@ -281,7 +281,7 @@ void exponential(hls::stream<array<input_t,K>>    &distanceIn,
 	#pragma HLS array_partition variable=expLUT type=complete dim=1
 
 	for(int ii = 0; ii < II;ii++) {
-			#pragma HLS pipeline II=1 style=flp rewind
+			#pragma HLS pipeline II=1  rewind
 			distanceIn >> tempIn;
 			for(int i = 0; i < K-1; i++) {
 				input_t inverted = -tempIn[i+1];
@@ -315,7 +315,7 @@ void exponential(hls::stream<array<input_t,K>>    &distanceIn,
 	#pragma HLS array_partition variable=tempOut type=complete dim=1
 
 	for(int ii = 0; ii < II;ii++) {
-			#pragma HLS pipeline II=1 style=flp rewind
+			#pragma HLS pipeline II=1  rewind
 			distanceIn >> tempIn;
 			for(int i = 0; i < K-1; i++) {
 				tempOut[i] = static_cast<output_t>(hls::exp(static_cast<float>(-tempIn[i+1])));
@@ -344,7 +344,7 @@ void drop_and_multiply(hls::stream<array<array<feature_t,F_P>,K>> &featureStream
 	#pragma HLS array_partition variable=output type=complete dim=1
 
 	for(int ii = 0; ii < II;ii++) {
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1  rewind
 		featureStream >> features;
 		distancesStream >> distances;
 
@@ -374,7 +374,7 @@ void aggregate(hls::stream<array<data_t,(K-1)*F_P>> &inputStream,
 
 
 	for(int ii = 0; ii < II;ii++) {
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1  rewind
 
 		array<data_t,F_P> maxArray;
 		#pragma HLS array_partition variable=maxArray type=complete dim=1
@@ -429,7 +429,7 @@ void combine(hls::stream<array<input_t,F_IN>> 	    &inputFeatureStream,
 	#pragma HLS array_partition variable=output type=complete dim=1
 
 	for(int ii=0; ii < II; ii++){
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1  rewind
 
 		inputFeatureStream >> features;
 		inputMaxStream >> maxArray;
@@ -464,7 +464,7 @@ void merge(hls::stream<array<T,WIDTH>> &aInputStream,
 	#pragma HLS array_partition variable=output complete dim=1
 
 	for (int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1  rewind
 
 		aInputStream >> aInput;
 		for (int i = 0; i < WIDTH; i++) {

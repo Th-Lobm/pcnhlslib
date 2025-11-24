@@ -179,7 +179,7 @@ template<int N,
 void pack(hls::stream<ap_uint<N>> &inputStream,
           hls::stream<ap_axiu<N,0,0,0>> &outputStream) {
     for(int ii = 0; ii < II; ii++) {
-        #pragma HLS pipeline II=1 rewind style=flp
+        #pragma HLS pipeline II=1 rewind
         ap_uint<N> input;
         inputStream >> input;
         ap_axiu<N,0,0,0> output;
@@ -200,7 +200,7 @@ void pack(hls::stream<array<T,F>> &inputStream,
           hls::stream<bool> &flagStream) {
     const int bytes = (T::width*F + 7)/8;
     for(int ii = 0; ii < II; ii++) {
-        #pragma HLS pipeline II=1 rewind style=flp
+        #pragma HLS pipeline II=1 rewind 
         bool flag;
         flagStream >> flag;
         array<T,F> input;
@@ -225,7 +225,7 @@ template<class T,
 void pack(hls::stream<array<T,F>> &inputStream,
           hls::stream<ap_axiu<T::width*F,0,0,0>> &outputStream) {
     for(int ii = 0; ii < II; ii++) {
-        #pragma HLS pipeline II=1 rewind style=flp
+        #pragma HLS pipeline II=1 rewind 
         array<T,F> input;
         inputStream >> input;
         ap_axiu<T::width*F,0,0,0> output;
@@ -246,7 +246,7 @@ template<class T,
 void unpack(hls::stream<ap_axiu<T::width*F,0,0,0>> &inputStream,
             hls::stream<array<T,F>> &outputStream) {
     for(int ii = 0; ii < II; ii++) {
-        #pragma HLS pipeline II=1 rewind style=flp
+        #pragma HLS pipeline II=1 rewind
         ap_axiu<T::width*F,0,0,0> input;
         inputStream >> input;
         array<T,F> output;
@@ -264,7 +264,7 @@ void unpack(hls::stream<ap_axiu<T::width*F,0,0,0>> &inputStream,
             hls::stream<array<T,F>> &outputStream,
             hls::stream<bool> &flagStream) {
     for(int ii = 0; ii < II; ii++) {
-        #pragma HLS pipeline II=1 rewind style=flp
+        #pragma HLS pipeline II=1 rewind
         ap_axiu<T::width*F,0,0,0> input;
         inputStream >> input;
 

@@ -11,7 +11,7 @@
 #ifndef __SYNTHESIS__ 
     #define HLS_FOR(...) for(__VA_ARGS__)
 #else
-    #define HLS_FOR(...) for(__VA_ARGS__) _Pragma("HLS PIPELINE II=1 style=flp rewind")
+    #define HLS_FOR(...) for(__VA_ARGS__) _Pragma("HLS PIPELINE II=1 rewind")
 #endif
 
 #endif
