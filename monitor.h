@@ -21,7 +21,7 @@ template<typename T,
 void monitor(hls::stream<array<T,F>> inputStream[PAR],
              hls::stream<array<T,F>> outputStream[PAR],
              std::string name) {
-    std::vector<std::vector<std::vector<double>>> slice(1, vector<vector<double>>(II*PAR, vector<double>(F, 0.0)));
+    std::vector<std::vector<std::vector<double>>> slice(1, std::vector<std::vector<double>>(II*PAR, std::vector<double>(F, 0.0)));
     for(int ii = 0; ii < II; ii++) {
         for(int p = 0; p < PAR; p++) {
             array<T,F> data;
@@ -57,7 +57,7 @@ template<typename T,
 void monitor(hls::stream<array<T,F>> &inputStream,
              hls::stream<array<T,F>> &outputStream,
              std::string name) {
-    std::vector<std::vector<std::vector<double>>> slice(1, vector<vector<double>>(II, vector<double>(F, 0.0)));
+    std::vector<std::vector<std::vector<double>>> slice(1, std::vector<std::vector<double>>(II, std::vector<double>(F, 0.0)));
     for(int ii = 0; ii < II; ii++) {
         array<T,F> data;
         inputStream >> data;
