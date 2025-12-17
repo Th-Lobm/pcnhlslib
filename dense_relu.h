@@ -53,13 +53,13 @@ void dense_relu(hls::stream<array<input_t,F_IN>> &inputStream,
         array<output_t,F_OUT> result;
 
         for (int i = 0; i < F_OUT; i++) {
-            if(acc[i] >= static_cast<accum_t>(ap_fixed_max<output_t::width,output_t::iwidth>()))
-                result[i] = static_cast<output_t>(ap_fixed_max<output_t::width,output_t::iwidth>());
-            else if(acc[i] > 0)
+            if(acc[i] >= static_cast<accum_t>(ap_fixed_max<output_t>())) {
+                result[i] = static_cast<output_t>(ap_fixed_max<output_t>());
+            } else if(acc[i] > 0)
                 result[i] = static_cast<output_t>(acc[i]);
             else
                 result[i] = static_cast<output_t>(0.0);        
-            }
+        }
 
         outputStream << result;
     }

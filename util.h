@@ -57,6 +57,27 @@ static constexpr float ap_fixed_max() {
     return max;
 }
 
+template <typename T>
+struct is_signed_ap_fixed : std::false_type {};
+
+template <int W, int I, ap_q_mode Q, ap_o_mode O, int N>
+struct is_signed_ap_fixed<ap_fixed<W, I, Q, O, N>> : std::true_type {};
+
+template <typename T>
+struct is_unsigned_ap_fixed : std::false_type {};
+
+template <int W, int I, ap_q_mode Q, ap_o_mode O, int N>
+struct is_unsigned_ap_fixed<ap_ufixed<W, I, Q, O, N>> : std::true_type {};
+
+template <typename T>
+static constexpr float ap_fixed_max() {
+    const int IWIDTH = T::iwidth;
+    const int WIDTH = T::width;
+    const int S = (is_signed_ap_fixed<T>::value) ? 1 : 0;
+    float max = static_pow2<float>(static_cast<int>(IWIDTH - S)) - 1.0 + (1.0 - 1.0 / static_cast<float>(static_pow2<int>(WIDTH - IWIDTH)));
+    return max;
+}
+
 constexpr int ceillog2(int x) {
     int result = 0;
     while (x > 1) {
