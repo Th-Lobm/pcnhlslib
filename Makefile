@@ -29,7 +29,7 @@ CFLAG_SIM += -I "$(HDF5_LIB)/include"
 CFLAG_SIM += -I "$(HIGHFIVE_LIB)/include"
 CFLAG_SIM += -D__SIM_FPO__ -D__SIM_OPENCV__ -D__SIM_FFT__ -D__SIM_FIR__ -D__SIM_DDS__ -D__DSP48E1__
 
-CFLAG_SIM += -fPIC -fPIE -Wno-unused-result
+CFLAG_SIM += -fPIC -fPIE -Wno-unused-result -std=c++17
 CFLAG_SIM += --gcc-toolchain=/tools/xilinx/Vitis_HLS/2024.1/tps/lnx64/gcc-8.3.0
 
 CXX_SIM = ${VITIS_HLS_ROOT}/vcxx/libexec/clang++
