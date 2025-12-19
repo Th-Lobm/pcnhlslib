@@ -23,7 +23,7 @@ void build_point_rows(hls::stream<array<T,F_C>> inCoordinateStream[PAR],
 					  array<T,F_C> query[N],
 					  array<T,F_C> points[N]) {
 	for(int ii=0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 style=flp rewind
+		#pragma HLS pipeline II=1 rewind
 		for(int p = 0; p < PAR; p++) {
 			array<T,F_C> inCoordinates;
 			inCoordinateStream[p] >> inCoordinates;
@@ -56,7 +56,7 @@ void calculate_isolation(array<input_t,F_C> query[N],
 	array<ap_uint<N>,N> distances;
 
 	for(int ii = 0; ii < II; ii++) {
-		#pragma HLS pipeline II=1 rewind style=frp
+		#pragma HLS pipeline II=1 rewind
 		for(int p = 0; p < PAR; p++) {
 			int q = PAR*ii + p;		
 
@@ -101,9 +101,9 @@ void condensation_point_isolation_criteria(hls::stream<array<ap_uint<N>,N>>	    
 	array<ap_uint<N>,N> isolations;
 
     for (int i = 0; i < II; i++) {
-        #pragma HLS pipeline II=1 style=flp rewind
+        #pragma HLS pipeline II=1
         if(i == 0) {
-            out = 0;
+            out.range(N-1,0) = 0;
             isolationStream >> isolations;
             array<id_t, N> buf;
             sortedIdentifierStream >> buf;
@@ -137,10 +137,10 @@ void condensation_point_beta_candidates(hls::stream<array<beta_t,BETA_WIDTH>> in
     #pragma HLS stable variable=betaThreshold
 	array<beta_t, N> beta_buffer;
 	array<id_t, N> id_buffer;
-	ap_uint<N> flag;
+	ap_uint<N> flag = 0;
 
 	for (int ii = 0; ii < II; ii++) {
-		#pragma HLS PIPELINE II=1 style=flp rewind
+		#pragma HLS PIPELINE II=1 rewind
 		for (int p = 0; p < PAR; p++) {
 			#pragma HLS UNROLL
             if(ii*PAR+p < N) {
