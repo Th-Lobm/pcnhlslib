@@ -1,6 +1,7 @@
 #ifndef __CONCAT_H__
 #define __CONCAT_H__
 
+#include "macro.h"
 
 template<typename T1,
          typename T2,
