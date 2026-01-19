@@ -402,10 +402,10 @@ void aggregate(hls::stream<array<data_t,(K-1)*F_P>> &inputStream,
 				sumArray[i] += static_cast<accum_t>(input[j*F_P+i]);
 			}
 			avgArray[i] = static_cast<data_t>(sumArray[i] * inverse);
-			printf("%f ", static_cast<float>(sumArray[i]));
-			printf("%f ", static_cast<float>(static_cast<float>(1.0) / static_cast<float>(K-1)));
-			printf("%f ", static_cast<float>(K-1));
-			printf("%f\n", static_cast<float>(inverse));
+			// printf("%f ", static_cast<float>(sumArray[i]));
+			// printf("%f ", static_cast<float>(static_cast<float>(1.0) / static_cast<float>(K-1)));
+			// printf("%f ", static_cast<float>(K-1));
+			// printf("%f\n", static_cast<float>(inverse));
 		}
 		avgStream << avgArray;
 	}
