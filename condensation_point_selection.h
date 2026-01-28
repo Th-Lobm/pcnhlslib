@@ -5,6 +5,7 @@
 #include "hls_stream.h"
 #include "bitonic_sort.h"
 #include "gravnetconv.h"
+#include "monitor.h"
 
 using namespace std;
 
@@ -181,18 +182,57 @@ void condensation_point_selection(hls::stream<array<input_t,TPOS_WIDTH>> 	coordi
 	array<input_t,TPOS_WIDTH> query[N];
 	build_point_rows<input_t,TPOS_WIDTH,N,PAR,II>(coordinateStream,query,points);
 
+	// Monitor the points and query arrays
+	::monitor_array_float<input_t, TPOS_WIDTH, N>(points, "points_array");
+	::monitor_array_float<input_t, TPOS_WIDTH, N>(query, "query_array");
+
+	hls::stream<array<beta_t,BETA_WIDTH>> betain_monitor[PAR];
+	::monitor_float<beta_t, BETA_WIDTH, PAR, II>(inbetaStream,
+			betain_monitor,
+			("betain_monitor"));
+
 	hls::stream<array<identifier_t, N>> unsortedIdentifierStream;
 	hls::stream<array<beta_t, N>> betaConcat;
 	hls::stream<ap_uint<N>,II> flagStream;
-	condensation_point_beta_candidates<beta_t,identifier_t,BETA_WIDTH,N,PAR,II>(inbetaStream,betaConcat,unsortedIdentifierStream,flagStream,betaThreshold);
+	condensation_point_beta_candidates<beta_t,identifier_t,BETA_WIDTH,N,PAR,II>(betain_monitor,betaConcat,unsortedIdentifierStream,flagStream,betaThreshold);
+    
+	hls::stream<array<beta_t, N>> betaConcat_monitor;
+	::simple_monitor_float<beta_t, N>(betaConcat,
+			betaConcat_monitor,
+			("betaConcat_monitor"));
+
+	hls::stream<ap_uint<N>,II> flagStream_monitor;
+	::simple_monitor_bit<ap_uint<N>>(flagStream,
+			flagStream_monitor,
+			("flagStream"));
+
+	hls::stream<array<identifier_t, N>> unsortedIdentifierStream_monitor;
+	::simple_monitor_float<identifier_t, N>(unsortedIdentifierStream,
+			unsortedIdentifierStream_monitor,
+			("unsortedIdentifierStream"));			
 
 	hls::stream<array<identifier_t, N>> sortedIdentifierStream;
-	bitonic_sort<beta_t,identifier_t,N>(betaConcat,unsortedIdentifierStream,sortedIdentifierStream);
+	bitonic_sort<beta_t,identifier_t,N>(betaConcat_monitor,unsortedIdentifierStream_monitor,sortedIdentifierStream);
 
+	hls::stream<array<identifier_t, N>> sortedIdentifierStream_monitor;
+	::simple_monitor_float<identifier_t, N>(sortedIdentifierStream,
+			sortedIdentifierStream_monitor,
+			("sortedIdentifierStream"));
+	
 	hls::stream<array<ap_uint<N>,N>> isolationStream;
 	calculate_isolation<input_t,distance_t,TPOS_WIDTH,N,PAR,II>(query,points,isolationStream,isolationThreshold);
 
-    condensation_point_isolation_criteria<distance_t,identifier_t,N,PAR,II>(isolationStream,flagStream,sortedIdentifierStream,condensationPoints);
+	hls::stream<array<ap_uint<N>,N>> isolationStream_monitor;
+	::simple_monitor_bit_array<ap_uint<N>,N>(isolationStream,
+			isolationStream_monitor,
+			("isolationStream"));
+
+	hls::stream<ap_uint<N>> condensationPoints_monitor;
+	condensation_point_isolation_criteria<distance_t,identifier_t,N,PAR,II>(isolationStream_monitor,flagStream_monitor,sortedIdentifierStream_monitor,condensationPoints_monitor);
+
+	::simple_monitor_bit<ap_uint<N>>(condensationPoints_monitor,
+			condensationPoints,
+			("condensationPoints"));
 
 }
 

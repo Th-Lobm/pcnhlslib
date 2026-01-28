@@ -95,6 +95,189 @@ void monitor_float(hls::stream<array<T,F>> inputStream[PAR],
 }
 
 template<typename T,
+         int F>
+void simple_monitor_float(hls::stream<array<T,F>> &inputStream,
+                         hls::stream<array<T,F>> &outputStream,
+                         std::string name) {
+    #pragma HLS pipeline II=1 style=frp
+    
+    array<T,F> data;
+    inputStream >> data;
+    outputStream << data;
+    
+#if !defined(__HLS_COSIM__)
+    std::vector<std::vector<std::vector<double>>> slice(1, std::vector<std::vector<double>>(1, std::vector<double>(F, 0)));
+    
+    for(int f = 0; f < F; f++) {
+        slice[0][0][f] = static_cast<double>(data[f]);
+    }
+
+    std::string path = std::string(name) + std::string(".h5");
+    std::ifstream file(path);
+    if (!file.good()) {
+        HighFive::File file(path, HighFive::File::ReadWrite | HighFive::File::Create | HighFive::File::Truncate);
+        HighFive::DataSpace dataspace = HighFive::DataSpace({1, 1, F}, {HighFive::DataSpace::UNLIMITED, 1, F});
+        HighFive::DataSetCreateProps props;
+        props.add(HighFive::Chunking(std::vector<hsize_t>{1, 1, F}));
+        HighFive::DataSet dataset = file.createDataSet<double>(name, dataspace, props);
+        dataset.select({0, 0, 0}, {1, 1, F}).write(slice);
+    } else {
+        HighFive::File file(path, HighFive::File::ReadWrite);
+        auto dataset = file.getDataSet(name);
+        auto size = dataset.getSpace().getDimensions();
+        dataset.resize({size[0]+1, 1, F});
+        dataset.select({size[0], 0, 0}, {1, 1, F}).write(slice);
+    }
+#endif
+}
+
+template<typename T>
+void simple_monitor_float(hls::stream<T> &inputStream,
+                         hls::stream<T> &outputStream,
+                         std::string name) {
+    #pragma HLS pipeline II=1 style=frp
+    
+    T data;
+    inputStream >> data;
+    outputStream << data;
+    
+#if !defined(__HLS_COSIM__)
+    std::vector<std::vector<std::vector<double>>> slice(1, std::vector<std::vector<double>>(1, std::vector<double>(1, 0)));
+    
+    slice[0][0][0] = static_cast<double>(data);
+
+    std::string path = std::string(name) + std::string(".h5");
+    std::ifstream file(path);
+    if (!file.good()) {
+        HighFive::File file(path, HighFive::File::ReadWrite | HighFive::File::Create | HighFive::File::Truncate);
+        HighFive::DataSpace dataspace = HighFive::DataSpace({1, 1, 1}, {HighFive::DataSpace::UNLIMITED, 1, 1});
+        HighFive::DataSetCreateProps props;
+        props.add(HighFive::Chunking(std::vector<hsize_t>{1, 1, 1}));
+        HighFive::DataSet dataset = file.createDataSet<double>(name, dataspace, props);
+        dataset.select({0, 0, 0}, {1, 1, 1}).write(slice);
+    } else {
+        HighFive::File file(path, HighFive::File::ReadWrite);
+        auto dataset = file.getDataSet(name);
+        auto size = dataset.getSpace().getDimensions();
+        dataset.resize({size[0]+1, 1, 1});
+        dataset.select({size[0], 0, 0}, {1, 1, 1}).write(slice);
+    }
+#endif
+}
+
+template<typename T>
+void simple_monitor_bit(hls::stream<T> &inputStream,
+                        hls::stream<T> &outputStream,
+                        std::string name) {
+    #pragma HLS pipeline II=1 style=frp
+    
+    T data;
+    inputStream >> data;
+    outputStream << data;
+    
+#if !defined(__HLS_COSIM__)
+    // Extract individual bits and save as booleans
+    const int N = T::width;  // Get the width of the ap_uint type
+    std::vector<std::vector<std::vector<bool>>> slice(1, std::vector<std::vector<bool>>(1, std::vector<bool>(N, false)));
+    
+    for(int i = 0; i < N; i++) {
+        slice[0][0][i] = data.test(i);  // Extract bit i using test() method
+    }
+
+    std::string path = std::string(name) + std::string(".h5");
+    std::ifstream file(path);
+    if (!file.good()) {
+        HighFive::File file(path, HighFive::File::ReadWrite | HighFive::File::Create | HighFive::File::Truncate);
+        HighFive::DataSpace dataspace = HighFive::DataSpace({1, 1, N}, {HighFive::DataSpace::UNLIMITED, 1, N});
+        HighFive::DataSetCreateProps props;
+        props.add(HighFive::Chunking(std::vector<hsize_t>{1, 1, N}));
+        HighFive::DataSet dataset = file.createDataSet<bool>(name, dataspace, props);
+        dataset.select({0, 0, 0}, {1, 1, N}).write(slice);
+    } else {
+        HighFive::File file(path, HighFive::File::ReadWrite);
+        auto dataset = file.getDataSet(name);
+        auto size = dataset.getSpace().getDimensions();
+        dataset.resize({size[0]+1, 1, N});
+        dataset.select({size[0], 0, 0}, {1, 1, N}).write(slice);
+    }
+#endif
+}
+
+template<typename T,
+         int F>
+void simple_monitor_bit_array(hls::stream<array<T,F>> &inputStream,
+                              hls::stream<array<T,F>> &outputStream,
+                              std::string name) {
+    #pragma HLS pipeline II=1 style=frp
+    
+    array<T,F> data;
+    inputStream >> data;
+    outputStream << data;
+    
+#if !defined(__HLS_COSIM__)
+    // Extract individual bits from each element in the array
+    const int N = T::width;  // Get the width of the ap_uint type
+    std::vector<std::vector<std::vector<bool>>> slice(1, std::vector<std::vector<bool>>(F, std::vector<bool>(N, false)));
+    
+    for(int f = 0; f < F; f++) {
+        for(int i = 0; i < N; i++) {
+            slice[0][f][i] = data[f].test(i);  // Extract bit i from element f
+        }
+    }
+
+    std::string path = std::string(name) + std::string(".h5");
+    std::ifstream file(path);
+    if (!file.good()) {
+        HighFive::File file(path, HighFive::File::ReadWrite | HighFive::File::Create | HighFive::File::Truncate);
+        HighFive::DataSpace dataspace = HighFive::DataSpace({1, F, N}, {HighFive::DataSpace::UNLIMITED, F, N});
+        HighFive::DataSetCreateProps props;
+        props.add(HighFive::Chunking(std::vector<hsize_t>{1, F, N}));
+        HighFive::DataSet dataset = file.createDataSet<bool>(name, dataspace, props);
+        dataset.select({0, 0, 0}, {1, F, N}).write(slice);
+    } else {
+        HighFive::File file(path, HighFive::File::ReadWrite);
+        auto dataset = file.getDataSet(name);
+        auto size = dataset.getSpace().getDimensions();
+        dataset.resize({size[0]+1, F, N});
+        dataset.select({size[0], 0, 0}, {1, F, N}).write(slice);
+    }
+#endif
+}
+
+template<typename T,
+         int F,
+         int N>
+void monitor_array_float(array<T,F> inputArray[N],
+                        std::string name) {
+#if !defined(__HLS_COSIM__)
+    std::vector<std::vector<std::vector<double>>> slice(1, std::vector<std::vector<double>>(N, std::vector<double>(F, 0)));
+    
+    for(int n = 0; n < N; n++) {
+        for(int f = 0; f < F; f++) {
+            slice[0][n][f] = static_cast<double>(inputArray[n][f]);
+        }
+    }
+
+    std::string path = std::string(name) + std::string(".h5");
+    std::ifstream file(path);
+    if (!file.good()) {
+        HighFive::File file(path, HighFive::File::ReadWrite | HighFive::File::Create | HighFive::File::Truncate);
+        HighFive::DataSpace dataspace = HighFive::DataSpace({1, N, F}, {HighFive::DataSpace::UNLIMITED, N, F});
+        HighFive::DataSetCreateProps props;
+        props.add(HighFive::Chunking(std::vector<hsize_t>{1, N, F}));
+        HighFive::DataSet dataset = file.createDataSet<double>(name, dataspace, props);
+        dataset.select({0, 0, 0}, {1, N, F}).write(slice);
+    } else {
+        HighFive::File file(path, HighFive::File::ReadWrite);
+        auto dataset = file.getDataSet(name);
+        auto size = dataset.getSpace().getDimensions();
+        dataset.resize({size[0]+1, N, F});
+        dataset.select({size[0], 0, 0}, {1, N, F}).write(slice);
+    }
+#endif
+}
+
+template<typename T,
          int F,
          int PAR,
          int N_DIV_K,
